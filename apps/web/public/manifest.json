@@ -1,0 +1,10 @@
+{
+  "name": "soluva-web",
+  "short_name": "Soluva",
+  "description": "AI-powered problem aggregator",
+  "icons": [],
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0c93e9",
+  "background_color": "#f9fafb"
+}

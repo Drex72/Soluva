@@ -1,0 +1,21 @@
+{
+  "name": "@soluva/ai",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "openai": "^4.70.0",
+    "@anthropic-ai/sdk": "^0.32.0",
+    "@soluva/config": "*",
+    "@soluva/types": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  }
+}

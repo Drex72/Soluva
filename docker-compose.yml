@@ -1,0 +1,135 @@
+version: "3.8"
+
+services:
+  # ─── Infrastructure ───────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: soluva
+      POSTGRES_PASSWORD: soluva
+      POSTGRES_DB: soluva
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soluva"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.runCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ─── Application Services ────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      DATABASE_URL: postgresql://soluva:soluva@postgres:5432/soluva
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      API_PORT: "4000"
+      API_HOST: "0.0.0.0"
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://api:4000
+    depends_on:
+      - api
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: apps/pipeline/Dockerfile
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/soluva
+      DATABASE_URL: postgresql://soluva:soluva@postgres:5432/soluva
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      PIPELINE_CONCURRENCY: "5"
+      CLUSTER_SIMILARITY_THRESHOLD: "0.82"
+      CLUSTER_REGEN_THRESHOLD: "50"
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  source-reddit:
+    build:
+      context: .
+      dockerfile: apps/source-reddit/Dockerfile
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/soluva
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDDIT_SUBREDDITS: ${REDDIT_SUBREDDITS:-startups,Entrepreneur,SideProject,smallbusiness,technology}
+      NODE_ENV: production
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  competitor-discovery:
+    build:
+      context: .
+      dockerfile: apps/competitor-discovery/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://soluva:soluva@postgres:5432/soluva
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      COMPETITOR_DISCOVERY_INTERVAL_HOURS: ${COMPETITOR_DISCOVERY_INTERVAL_HOURS:-24}
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  mongodata:
+  rabbitdata:
